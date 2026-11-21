@@ -1,6 +1,6 @@
 # Copy-trading strategy: Polymarket sports specialists → Polymarket US
 
-This document stands on its own, so another LLM or a person can follow how picks are made. Last updated 2026-11-12 (pipeline v4: fresh rankings, manual-trial overrides, conditional-edge analysis; HomeRunHazard NBA-spread rule; $10 flat stakes). Code lives outside this repo in the operator's workspace. The rules here are the spec.
+This document stands on its own, so another LLM or a person can follow how picks are made. Last updated 2026-11-21 (pipeline v4: Edge+SPLIT conflict rule is now the default; see docs/CONFLICT_BACKTEST.md). Code lives outside this repo in the operator's workspace, with the conflict helper and scan scripts mirrored under pipeline/. The rules here are the spec.
 
 ## Goal
 Copy pre-game sports bets that **reliably profitable specialist wallets** on global Polymarket hold, and place small bets (about $10) on the matching **Polymarket US** market. A human approves every pick before it is placed.
@@ -70,7 +70,7 @@ We compute all numbers ourselves from settled history. **Leaderboard ROI is neve
 - position stake ≥ $100 and ≥ 0.5x the wallet's median stake (no token positions)
 - wallet average entry 0.40-0.85 (no longshots)
 - game not started, and the exact US market exists
-- no keep/watch wallet holds the opposite outcome
+- **Edge+SPLIT conflict rule** (default 2026-11-21; see below and docs/CONFLICT_BACKTEST.md)
 
 **Manual overrides** (`data/manual_overrides.json`, applied after scoring on every refresh, so they persist):
 - **ianf2026 and chongchong37, NBA spreads: forced to watch as a "manual trial"** (added 2026-11-12 at the user's request, review after 2026-12-12). Both show about +20-35% flat ROI on NBA spreads near even odds, but on fewer than 100 bets and under 60 days of history, so the rules alone would drop them. Rows keep `computed_status` (what the rules said) next to the forced `status`.
@@ -81,6 +81,8 @@ We compute all numbers ourselves from settled history. **Leaderboard ROI is neve
 **HomeRunHazard NBA spreads (override):** copy **only his single largest NBA spread** on a game, and only when that position is at least **1.2× his usual size** (the median of the larger side of his NBA spread markets). Rest a fee-free maker order at or below his average entry. **Never mirror his full two-sided book.** He holds opposite-team spreads or moneylines on essentially every game (arbs and middles); those extra legs are not a one-way opinion we can copy in full, and a full mirror as a taker lost money in the backtest (see BACKTEST.md).
 
 Picks are sorted keep-first, then by score. A second agreeing wallet is shown but **is not required**, and token-sized second wallets never count.
+
+**Conflict rule (Edge+SPLIT, default 2026-11-21):** drop-tier and off-segment opposition is shown as information only and does not skip a pick. Against a **keep/watch** wallet on the other side of the same segment, compare both sides on point-in-time segment **$ROI** and on **size vs usual**. If both favor the candidate, keep it. If both favor the opposite side, **flip** to that side provided it otherwise meets the rules (price band, ≥ 0.5× usual, US market exists, game not started); otherwise drop it. If record and size disagree, mark it **SPLIT** and skip. HomeRunHazard NBA spreads are never skipped or flipped away (his special rule). imjustkenisghey CFB moneylines are exempt from SPLIT skips, but we still flip when record and size both favor a qualifying opposite side so we do not copy both sides of a moneyline. The scanner prints one line per conflict with both sides' stats, and lists skipped and flipped items in a separate section. A backtest over every settled opposed market in the ranked-wallet pool is in [docs/CONFLICT_BACKTEST.md](CONFLICT_BACKTEST.md): better segment $ROI beats bigger-than-usual size by about 6–7 ROI points on the disagreement slice, and skipping only keep/watch SPLIT / opposite-edge conflicts lifts pick quality without giving up dollar profit.
 
 ## 4. Stake sizing
 - Base stake is now **about $10** per pick (raised from $5).

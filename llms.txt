@@ -3,6 +3,7 @@
 
 - [docs/STRATEGY.md](docs/STRATEGY.md): the full method. Data endpoints, global→US slug mapping (aec/asc/tsc, UTC date fix, BUY_SHORT = 1 − price), selection tiers, credibility score, manual overrides, the rate-limit-safe weekly refresh, **flat ~$10 stakes**, resting-order execution, fee formula, and the HomeRunHazard NBA-spread rule (copy only his biggest spread at ≥ 1.2× usual size, even when he holds both sides; never mirror his full two-sided book).
 - [docs/BACKTEST.md](docs/BACKTEST.md): condensed walk-forward results, plus the 2026-10-03 to 2026-11-11 HomeRunHazard NBA spread copy study.
+- [docs/CONFLICT_BACKTEST.md](docs/CONFLICT_BACKTEST.md): leak-free backtest of the Edge+SPLIT conflict rule (default 2026-11-21). Better segment $ROI vs bigger relative size, pipeline skip/flip counterfactual, and our copies since 2026-11-08. Implementation is in pipeline/conflict_rule.py, used by copy_pipeline_v4.py and prop_scan.py.
 - [docs/TRADE_LOG.md](docs/TRADE_LOG.md): every real pipeline bet placed so far, with price, shares, fee, wallet copied, and result.
 - [data/rankings.json](data/rankings.json): every wallet × league × bet-type segment (2,459 segments from 391 wallets (958-wallet pool), data through 2026-11-21 07:18 UTC) with settled bets, own ROI, shrunk credibility score, sizing-skill stats, status (keep/watch/drop), manual-trial flags, and field definitions.
 - [data/rankings_diff_2026-11-20_widen.md](data/rankings_diff_2026-11-20_widen.md): widened sports (tennis, UFC, NHL, CS2/LoL/Dota2/Val, soccer leagues) and expanded player props summary.
