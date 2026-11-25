@@ -77,6 +77,7 @@ def line_of(slug,title):
 def main():
     from polymarket_us import PolymarketUS
     R=json.load(open("v4_cache/prop_rankings.json"))
+    import overrides; overrides.apply_props(R)   # config/manual_overrides.json prop_overrides (refresh-proof)
     seg={(r["wallet"],r["league"],r["prop_type"]):r for r in R["rows"]}
     wallets=sorted({r["wallet"] for r in R["rows"] if r["status"] in ("keep","watch")})
     def tier(w,lg,pt):

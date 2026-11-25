@@ -119,6 +119,7 @@ def ranking_table(refresh=False):
         import subprocess
         subprocess.run(["bash","bt/weekly_refresh.sh"],check=True)
         T=load(f"{C4}/rankings.json",None)
+    import overrides; overrides.apply_game(T)   # config/manual_overrides.json re-applied at every scan (refresh-proof)
     return T
 # ---------------- picks ----------------
 def floor_tick(p,t): return math.floor(p/t+1e-9)*t
@@ -155,7 +156,7 @@ def main():
     # special_rules (config/manual_overrides.json): wallet-specific rule replaces the generic tier test for that segment,
     # so e.g. HomeRunHazard nba|spread is scanned even though the generic ranking marks it drop.
     SPECIAL={}
-    for o in T.get("special_rules") or load("config/manual_overrides.json",{}).get("special_rules",[]):
+    for o in T.get("special_rules",[]):   # set from config/manual_overrides.json by overrides.apply_game
         w=o["wallet"].lower(); sg=f'{o["league"]}|{o["bet_type"]}'
         if (w,sg) in allowed: allowed[(w,sg)]=dict(allowed[(w,sg)],special_rule=o)
         if (w,sg) in allowed and o.get("min_x") is None and o.get("usual_size_usd") is None: continue   # rule only adjusts an allowed segment (e.g. price floor)
@@ -189,6 +190,7 @@ def main():
                 continue
             if not a or typ=="total": continue
             med=a.get("median_stake") or 0
+            if a.get("min_x") and (stake/med if med else 0)<a["min_x"]: continue   # manual size gate (config min_x)
             votes[p["token_id"]].append(dict(p=p,w=w,a=a,stake=stake,x=stake/med if med else 1.0,seg=sg,gst=v3.ts(M.get("gst")) or v3.ts((E or {}).get("start"))))
     # special rule: only his single biggest position in this segment per game, and only at >= min_x (1.2x) his usual size,
     # even if he holds both sides (his other side is ignored, never mirrored)

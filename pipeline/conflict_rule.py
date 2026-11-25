@@ -31,10 +31,19 @@ def _name(h):
 def _tier(h):
     return h.get("tier") or h.get("status") or (h.get("a") or {}).get("status") or "unranked"
 
+def _ken_rule_active():
+    """imjustkenisghey's CFB ML exemption only while his special rule is active in config (disabled 2026-11-25)."""
+    try:
+        import json, os
+        O = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "config", "manual_overrides.json")))
+        return any(r.get("wallet", "").lower() == KEN_W for r in O.get("special_rules", []))
+    except Exception:
+        return False
+
 def is_exempt_holder(h):
     w, seg = _wallet(h), (_seg(h) or "").lower()
     if w == HRH_W and seg == "nba|spread": return True
-    if w == KEN_W and seg == "cfb|moneyline": return True
+    if w == KEN_W and seg == "cfb|moneyline" and _ken_rule_active(): return True
     return False
 
 def is_exempt_side(holders):
