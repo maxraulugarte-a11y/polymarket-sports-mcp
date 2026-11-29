@@ -1,5 +1,5 @@
 {
- "_doc": "Manual tier overrides. Persist across weekly refreshes: bt/rankings_fresh.py applies 'overrides' when rebuilding rankings, AND copy_pipeline_v4.py / prop_scan.py re-apply 'overrides' (game segments) and 'prop_overrides' (player props) at scan time via overrides.py, so a refresh can never silently undo them. force_status in keep/watch/drop; optional min_x = size gate (copy only when the holder's position is >= min_x times their median stake). 'disabled_special_rules' are kept for history and ignored. Public wallet addresses only; no secrets.",
+ "_doc": "Manual tier overrides. Persist across weekly refreshes: bt/rankings_fresh.py applies 'overrides' when rebuilding rankings, AND copy_pipeline_v4.py / prop_scan.py re-apply 'overrides' (game segments) and 'prop_overrides' (player props) at scan time via overrides.py, so a refresh can never silently undo them. force_status in keep/watch/drop; optional min_x = size gate (copy only when the holder's position is >= min_x times their median stake). 'disabled_special_rules' are kept for history and ignored. Public wallet addresses only; no secrets. Optional per-override fields (2026-11-28): median_stake = median the min_x gate is measured against (replaces the ranking median); flag = informational marker such as 'watch_closely' (tier unchanged); prop_overrides also accept min_x/median_stake; keep/watch overrides on 'total' segments enable copying that totals segment.",
  "overrides": [
   {
    "wallet": "0x81d972dbea298a5064d4ba51031e0386182fe9c9",
@@ -7,21 +7,25 @@
    "league": "nba",
    "bet_type": "spread",
    "force_status": "watch",
-   "tag": "manual trial",
+   "tag": "rescan 2026-11-28",
    "added": "2026-11-12",
-   "reason": "user-requested trial: ~+35% ROI on NBA spreads but short history (shrinkage/age rules would drop it)",
-   "review_after": "2026-12-12"
+   "reason": "user-approved 2026-11-28 from rescan_1128 (40-60c settled-bet band + size-up lens): kept on watch, size-gated: >=1.2x median 65.9% win/+35.9% ROI (n41) vs normal 49.0%/-2.3% (n100); 30d 48.8%",
+   "review_after": "2026-12-28",
+   "min_x": 1.2,
+   "median_stake": 3787.56,
+   "updated": "2026-11-28"
   },
   {
    "wallet": "0x2879ded7fe05df00eddbb2fba412a0d30964411a",
    "name": "chongchong37",
    "league": "nba",
    "bet_type": "spread",
-   "force_status": "watch",
-   "tag": "manual trial",
+   "force_status": "keep",
+   "tag": "rescan 2026-11-28",
    "added": "2026-11-12",
-   "reason": "user-requested trial: ~+35% ROI on NBA spreads but short history (shrinkage/age rules would drop it)",
-   "review_after": "2026-12-12"
+   "reason": "user-approved 2026-11-28 from rescan_1128 (40-60c settled-bet band + size-up lens): promoted to keep: 66.2% win, +45.5% ROI on 77 bets at 40-60c (30d 61.5%/+22.9%); >=1.2x 69.0%/+51.3% (n29)",
+   "review_after": "2026-12-28",
+   "updated": "2026-11-28"
   },
   {
    "wallet": "0xbc43c8bfbc4d77c2fc9011adad38ba43b88996d3",
@@ -32,7 +36,10 @@
    "tag": "40-60c band 2026-11-25",
    "added": "2026-11-25",
    "reason": "user-approved 2026-11-25 from the 40-60c settled-bet ranking (review_1125/band4060.txt): 66.7% win, +25.9% ROI on 78 bets at 40-60c",
-   "review_after": "2026-12-25"
+   "review_after": "2026-12-25",
+   "flag": "watch_closely",
+   "updated": "2026-11-28",
+   "flag_reason": "user-approved 2026-11-28 from rescan_1128 (40-60c settled-bet band + size-up lens): 30d at 40-60c 57.6% win but -19.2% ROI (n33); size-ups worse (54.8% vs 69.8%); drop if it continues. Tier unchanged (watch), no size gate"
   },
   {
    "wallet": "0x032eb1bc893940263ad0b01889f262fc232f2a9e",
@@ -50,11 +57,12 @@
    "name": "nigiri99",
    "league": "cbb",
    "bet_type": "moneyline",
-   "force_status": "watch",
-   "tag": "40-60c band 2026-11-25",
+   "force_status": "keep",
+   "tag": "rescan 2026-11-28",
    "added": "2026-11-25",
-   "reason": "user-approved 2026-11-25 from the 40-60c settled-bet ranking (review_1125/band4060.txt): 59.2% win, +9.4% ROI on 98 bets at 40-60c (wallet history only ~30 days)",
-   "review_after": "2026-12-25"
+   "reason": "user-approved 2026-11-28 from rescan_1128 (40-60c settled-bet band + size-up lens): promoted to keep: 61.2% win, +22.7% ROI on 121 bets at 40-60c (history ~30 days)",
+   "review_after": "2026-12-28",
+   "updated": "2026-11-28"
   },
   {
    "wallet": "0x0235dc24b38772bf3339a9e5ec5db3d3a05fcee5",
@@ -62,10 +70,13 @@
    "league": "nfl",
    "bet_type": "spread",
    "force_status": "watch",
-   "tag": "40-60c band 2026-11-25",
+   "tag": "rescan 2026-11-28",
    "added": "2026-11-25",
-   "reason": "user-approved 2026-11-25 from the 40-60c settled-bet ranking (review_1125/band4060.txt): 58.9% win, +14.4% ROI on 73 bets at 40-60c",
-   "review_after": "2026-12-25"
+   "reason": "user-approved 2026-11-28 from rescan_1128 (40-60c settled-bet band + size-up lens): kept on watch, size-gated: >=1.2x 65.6% win/+15.4% (n32) vs normal 52.4%/-13.3% at 40-60c; all prices >=1.2x 78.2% (n55)",
+   "review_after": "2026-12-28",
+   "min_x": 1.2,
+   "median_stake": 175.83,
+   "updated": "2026-11-28"
   },
   {
    "wallet": "0xd38b71f3e8ed1af71983e5c309eac3dfa9b35029",
@@ -155,6 +166,116 @@
    "added": "2026-11-25",
    "reason": "user-approved 2026-11-25 from the 40-60c settled-bet ranking (review_1125/band4060.txt): 48.2% win, -13.7% ROI on 114 bets at 40-60c; >=1.2x worse",
    "review_after": "2026-12-25"
+  },
+  {
+   "wallet": "0x277ba20ae11cd6a022e2f087dc7ee3835ab031fa",
+   "name": "SlickRick123",
+   "league": "nba",
+   "bet_type": "spread",
+   "force_status": "watch",
+   "tag": "rescan 2026-11-28",
+   "added": "2026-11-28",
+   "reason": "user-approved 2026-11-28 from rescan_1128 (40-60c settled-bet band + size-up lens): added on watch: 192 bets at 40-60c, 56.8% win, +35.0% ROI; >=1.2x 60.0%/+37.3% (n95)",
+   "review_after": "2026-12-28",
+   "median_stake": 72.93
+  },
+  {
+   "wallet": "0x56acab44cfca2e88bb9b3406890aea7bfa0cd77e",
+   "name": "dv-pm",
+   "league": "nba",
+   "bet_type": "spread",
+   "force_status": "watch",
+   "tag": "rescan 2026-11-28",
+   "added": "2026-11-28",
+   "reason": "user-approved 2026-11-28 from rescan_1128 (40-60c settled-bet band + size-up lens): added on watch: new wallet: 64 bets at 40-60c, 60.9% win, +35.4% ROI (30d 31 bets, 71.0%)",
+   "review_after": "2026-12-28",
+   "median_stake": 221.64
+  },
+  {
+   "wallet": "0x73c8778bd6d53f53ec8adbaafe5dceb5eb1fe1b1",
+   "name": "strawberrycreek",
+   "league": "nba",
+   "bet_type": "total",
+   "force_status": "watch",
+   "tag": "rescan 2026-11-28",
+   "added": "2026-11-28",
+   "reason": "user-approved 2026-11-28 from rescan_1128 (40-60c settled-bet band + size-up lens): added on watch: 807 bets at 40-60c, 57.5% win, +18.1% ROI; >=1.2x 61.5%/+19.1% (n423) vs normal 53.1%/+8.3%",
+   "review_after": "2026-12-28",
+   "median_stake": 108.09,
+   "min_x": 1.2
+  },
+  {
+   "wallet": "0xddb993dbaee76440dbb42408a1925e38b7aaedcd",
+   "name": "RollAwayTheDew",
+   "league": "nfl",
+   "bet_type": "spread",
+   "force_status": "watch",
+   "tag": "rescan 2026-11-28",
+   "added": "2026-11-28",
+   "reason": "user-approved 2026-11-28 from rescan_1128 (40-60c settled-bet band + size-up lens): added on watch: 39 bets at 40-60c, 71.8% win, +36.6% ROI",
+   "review_after": "2026-12-28",
+   "median_stake": 215.29
+  },
+  {
+   "wallet": "0x09b540739cfa17ba6b61f4351000583cd6397e72",
+   "name": "0x68234",
+   "league": "cfb",
+   "bet_type": "spread",
+   "force_status": "watch",
+   "tag": "rescan 2026-11-28",
+   "added": "2026-11-28",
+   "reason": "user-approved 2026-11-28 from rescan_1128 (40-60c settled-bet band + size-up lens): added on watch: 35 bets at 40-60c, 68.6% win, +44.2% ROI",
+   "review_after": "2026-12-28",
+   "median_stake": 52.73
+  },
+  {
+   "wallet": "0x16bb9951a36fce71e2ef57890b786145e0ba8492",
+   "name": "0x16bb9951",
+   "league": "cfb",
+   "bet_type": "spread",
+   "force_status": "watch",
+   "tag": "rescan 2026-11-28",
+   "added": "2026-11-28",
+   "reason": "user-approved 2026-11-28 from rescan_1128 (40-60c settled-bet band + size-up lens): added on watch: 208 bets at 40-60c, 59.6% win, +16.4% ROI (30d 72, 62.5%/+22.5%)",
+   "review_after": "2026-12-28",
+   "median_stake": 1078.36
+  },
+  {
+   "wallet": "0xd619b68e64f256f8ddd185b261c8679eacf0c461",
+   "name": "CAcap",
+   "league": "cbb",
+   "bet_type": "spread",
+   "force_status": "watch",
+   "tag": "rescan 2026-11-28",
+   "added": "2026-11-28",
+   "reason": "user-approved 2026-11-28 from rescan_1128 (40-60c settled-bet band + size-up lens): added on watch: 301 bets at 40-60c, 55.8% win, +18.9% ROI",
+   "review_after": "2026-12-28",
+   "median_stake": 79.05
+  },
+  {
+   "wallet": "0x0d6a1ada6d7ff785ab4b7263d9ce8e2baa85aa98",
+   "name": "keeptheblueflagflyinghigh",
+   "league": "nhl",
+   "bet_type": "total",
+   "force_status": "watch",
+   "tag": "rescan 2026-11-28",
+   "added": "2026-11-28",
+   "reason": "user-approved 2026-11-28 from rescan_1128 (40-60c settled-bet band + size-up lens): added on watch: 196 bets at 40-60c, 59.7% win, +21.8% ROI (his NBA spreads stay dropped)",
+   "review_after": "2026-12-28",
+   "median_stake": 239.95
+  },
+  {
+   "wallet": "0xf0318c32136c2db7fec88b84869aee6a1106c80c",
+   "name": "BreakTheBank",
+   "league": "nfl",
+   "bet_type": "total",
+   "force_status": "watch",
+   "tag": "rescan 2026-11-28",
+   "added": "2026-11-28",
+   "reason": "user-approved 2026-11-28 from rescan_1128 (40-60c settled-bet band + size-up lens): added on watch: 56 bets at 40-60c, 62.5% win, +57.4% ROI; >=1.2x 75.9%/+59.2% (n29) vs normal 48.1%/-5.9%",
+   "review_after": "2026-12-28",
+   "median_stake": 6237.55,
+   "min_x": 1.2
   }
  ],
  "special_rules": [
@@ -187,22 +308,24 @@
    "name": "SlickRick123",
    "league": "nba",
    "prop_type": "points",
-   "force_status": "watch",
-   "tag": "40-60c band 2026-11-25",
+   "force_status": "keep",
+   "tag": "rescan 2026-11-28",
    "added": "2026-11-25",
-   "reason": "user-approved 2026-11-25 from the 40-60c settled-bet ranking (review_1125/band4060.txt): 63.2% win, +22.7% ROI on 95 bets at 40-60c",
-   "review_after": "2026-12-25"
+   "reason": "user-approved 2026-11-28 from rescan_1128 (40-60c settled-bet band + size-up lens): promoted to keep (points only; rebounds/assists not included): 62.9% win, +22.6% ROI on 97 bets at 40-60c",
+   "review_after": "2026-12-28",
+   "updated": "2026-11-28"
   },
   {
    "wallet": "0x09b540739cfa17ba6b61f4351000583cd6397e72",
    "name": "0x68234",
    "league": "nfl",
    "prop_type": "receptions",
-   "force_status": "watch",
-   "tag": "40-60c band 2026-11-25",
+   "force_status": "keep",
+   "tag": "rescan 2026-11-28",
    "added": "2026-11-25",
-   "reason": "user-approved 2026-11-25 from the 40-60c settled-bet ranking (review_1125/band4060.txt): 66.2% win, +36.3% ROI on 65 bets at 40-60c; only this segment restored",
-   "review_after": "2026-12-25"
+   "reason": "user-approved 2026-11-28 from rescan_1128 (40-60c settled-bet band + size-up lens): promoted to keep: 66.2% win, +37.4% ROI on 71 bets at 40-60c; >=1.2x 77.1%/+39.3% (n35)",
+   "review_after": "2026-12-28",
+   "updated": "2026-11-28"
   },
   {
    "wallet": "0x885ffdf360e5b0b6e6acb963fb3f8ba2344c8ed9",
@@ -214,6 +337,19 @@
    "added": "2026-11-25",
    "reason": "user-approved 2026-11-25 from the 40-60c settled-bet ranking (review_1125/band4060.txt): NBA points dropped (48.2% win at 40-60c); pinned drop for the prop scanner too",
    "review_after": "2026-12-25"
+  },
+  {
+   "wallet": "0xddb993dbaee76440dbb42408a1925e38b7aaedcd",
+   "name": "RollAwayTheDew",
+   "league": "nfl",
+   "prop_type": "ALL",
+   "force_status": "keep",
+   "tag": "rescan 2026-11-28",
+   "added": "2026-11-28",
+   "reason": "user-approved 2026-11-28 from rescan_1128 (40-60c settled-bet band + size-up lens): size gate added, tier kept at keep (as computed): >=1.2x median 70.6% win/+75.7% ROI (n34) vs normal 52.3%/-3.9% at 40-60c",
+   "review_after": "2026-12-28",
+   "min_x": 1.2,
+   "median_stake": 131.91
   }
  ],
  "disabled_special_rules": [

@@ -188,7 +188,7 @@ def main():
                 sp=SPECIAL[(w,sg)]; med=sp["median_stake"] or 0
                 special_pos[(w,es)].append(dict(p=p,w=w,a=sp,stake=stake,x=stake/med if med else 1.0,seg=sg,gst=v3.ts(M.get("gst")) or v3.ts((E or {}).get("start"))))
                 continue
-            if not a or typ=="total": continue
+            if not a or (typ=="total" and not a.get("allow_total")): continue   # totals only via a config keep/watch override
             med=a.get("median_stake") or 0
             if a.get("min_x") and (stake/med if med else 0)<a["min_x"]: continue   # manual size gate (config min_x)
             votes[p["token_id"]].append(dict(p=p,w=w,a=a,stake=stake,x=stake/med if med else 1.0,seg=sg,gst=v3.ts(M.get("gst")) or v3.ts((E or {}).get("start"))))
@@ -197,6 +197,17 @@ def main():
     for (w,es),L in special_pos.items():
         b=max(L,key=lambda h:h["stake"]); mx=b["a"]["special_rule"].get("min_x",1.2)
         if b["x"]>=mx: votes[b["p"]["token_id"]].append(b)
+    # config-enabled totals (allow_total): a wallet that ladders several O/U lines in one game counts only on its single
+    # biggest totals position per game, so one game cannot produce a pick per alt line
+    best_tot={}
+    for tok,L in votes.items():
+        for h in L:
+            if h["seg"].endswith("|total") and h["a"].get("allow_total"):
+                k=(h["w"],h["p"].get("event_slug"))
+                if k not in best_tot or h["stake"]>best_tot[k]["stake"]: best_tot[k]=h
+    for tok in list(votes):
+        votes[tok]=[h for h in votes[tok] if not (h["seg"].endswith("|total") and h["a"].get("allow_total")) or best_tot.get((h["w"],h["p"].get("event_slug"))) is h]
+        if not votes[tok]: del votes[tok]
     WNAME={r["wallet"]:r["name"] for r in T["rows"] if r.get("name")}; WNAME.update({w:a["name"] for (w,_),a in list(allowed.items())+list(SPECIAL.items()) if a.get("name")})
     M=v2.Mapper(c); cands=[]
     def candidate_from_votes(tok,H):
@@ -213,7 +224,7 @@ def main():
         lo=min([PX_LO]+[float(x["a"]["special_rule"].get("min_entry",PX_LO)) for x in H if (x["a"].get("special_rule") or {}).get("allow_entry_below")])
         holders=[dict(name=h["a"]["name"][:24],wallet=h["w"],stake=round(h["stake"]),x_median=round(h["x"],2),segment=h["seg"],tier=h["a"]["status"],
                       score=h["a"]["shrunk_score"],seg_bets=h["a"].get("seg_bets"),dollar_roi=h["a"].get("seg_dollar_roi"),
-                      flat_roi=h["a"].get("seg_flat_roi")) for h in H]
+                      flat_roi=h["a"].get("seg_flat_roi"),min_x=h["a"].get("min_x"),flag=h["a"].get("flag")) for h in H]
         if entry is None or not (lo<=entry<=PX_HI):
             return dict(title=p.get("title"),outcome=p.get("outcome"),event=p.get("event_slug"),entry=entry,token=tok,opp_token=opp_tok,
                         holders=holders,conflict_warning=conflict,gst=H[0]["gst"],skip=f"entry {entry} outside {lo}-{PX_HI}")
@@ -368,7 +379,8 @@ def main():
         elif r.get("conflict_warning"): print(f'   !! CONFLICT (info, drop/off-segment only): {r["conflict_warning"]}')
         for h in r["holders"]:
             droi=h.get("dollar_roi"); droi_s="n/a" if droi is None else f"{droi*100:+.1f}%"
-            print(f'   - {h["name"]} [{h["tier"]}] ${h["stake"]:,} = {h["x_median"]}x median, {h["segment"]} (score {(h["score"] or 0)*100:+.2f}%, {h["seg_bets"]} bets, $ROI {droi_s})')
+            print(f'   - {h["name"]} [{h["tier"]}] ${h["stake"]:,} = {h["x_median"]}x median, {h["segment"]} (score {(h["score"] or 0)*100:+.2f}%, {h["seg_bets"]} bets, $ROI {droi_s})'
+                  +(f' | size gate >={h["min_x"]}x' if h.get("min_x") else '')+(f' | FLAG: {h["flag"]}' if h.get("flag") else ''))
     if flipped or conflict_skipped:
         print("\n===== CONFLICT DECISIONS: SKIPPED =====")
         for r in conflict_skipped:

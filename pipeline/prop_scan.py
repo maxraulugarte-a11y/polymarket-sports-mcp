@@ -116,6 +116,7 @@ def main():
             if not r or r["status"] not in ("keep","watch") or not (0.02<(p.get("current_price") or 0)<0.98): continue
             med=r.get("median_stake") or 0
             if stake<max(MIN_POS,0.5*med): continue
+            if r.get("min_x") and (stake/med if med else 0)<r["min_x"]: continue   # manual size gate (config prop_overrides min_x)
             votes[p.get("token_id")].append(dict(p=p,w=w,r=r,stake=stake,x=stake/med if med else None,lg=lg,pt=pt,m=m))
     out=[]
     for tok,Hs in votes.items():
@@ -125,7 +126,8 @@ def main():
         row=dict(title=p.get("title"),outcome=p.get("outcome"),global_slug=p.get("slug"),league=lg,prop_type=pt,entry=round(entry or 0,4),
             current_price=p.get("current_price"),tier=best["r"]["status"],score=best["r"]["score"],
             holders=[dict(name=h["r"]["name"][:24],wallet=h["w"],segment=f'{h["lg"]}|prop:{h["r"]["prop_type"]}',status=h["r"]["status"],tier=h["r"]["status"],seg_n=h["r"]["n"],
-                          seg_flat_roi=h["r"]["flat_roi"],dollar_roi=h["r"].get("dollar_roi"),stake=round(h["stake"]),x_median=None if h["x"] is None else round(h["x"],2)) for h in Hs],warnings=[])
+                          seg_flat_roi=h["r"]["flat_roi"],dollar_roi=h["r"].get("dollar_roi"),stake=round(h["stake"]),x_median=None if h["x"] is None else round(h["x"],2),
+                          min_x=h["r"].get("min_x"),flag=h["r"].get("flag")) for h in Hs],warnings=[])
         row["token"]=tok; row["opp_token"]=p.get("opposite_token_id") or p.get("opposite_asset")
         two=[h["r"]["name"] for h in Hs if len(mine[(h["w"],p.get("condition_id"))])>1]
         if two: row["warnings"].append("two-sided holder: "+", ".join(two))
@@ -223,7 +225,8 @@ def main():
         print(f'   US {r["us_market"]} ({r["us_side"]}): ask {r["us_ask"]} bid {r["us_bid"]} | their entry {r["entry"]:.3f} | REST {r["qty"]} @ {r["rest_price"]:.3f} = ${r["cost"]:.2f}')
         for h in r["holders"]:
             droi=h.get("dollar_roi"); droi_s="n/a" if droi is None else f"{droi*100:+.1f}%"
-            print(f'   - {h["name"]} [{h["status"]}] {h["segment"]} n={h["seg_n"]} flat {h["seg_flat_roi"]*100:+.1f}% $ROI {droi_s} | ${h["stake"]:,} ({h["x_median"]}x median)')
+            print(f'   - {h["name"]} [{h["status"]}] {h["segment"]} n={h["seg_n"]} flat {h["seg_flat_roi"]*100:+.1f}% $ROI {droi_s} | ${h["stake"]:,} ({h["x_median"]}x median)'
+                  +(f' | size gate >={h["min_x"]}x' if h.get("min_x") else '')+(f' | FLAG: {h["flag"]}' if h.get("flag") else ''))
         if r.get("conflict_line"):
             print(f'   !! CONFLICT [{r.get("conflict_decision")}]: {r["conflict_line"]}')
         for w_ in r["warnings"]: print("   !!",w_)
