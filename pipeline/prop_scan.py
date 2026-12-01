@@ -9,7 +9,11 @@ For each such wallet's OPEN player-prop positions (game today or later, stake >=
   * applies the same Edge+SPLIT conflict rule as copy_pipeline_v4 (ignore drop/untracked opposition;
     against keep/watch on the other side of the same rung, keep if record and relative size agree
     on this side, flip if they agree on the other side and that side otherwise qualifies, else SPLIT skip);
-  * proposes a fee-free resting price = min(their entry, US ask - tick) floored to tick, GTD 5 min before kickoff.
+  * proposes a fee-free resting price = min(source wallet's own entry, US ask - 1c) floored to tick, GTD 5 min before kickoff;
+    skips when the ask is more than execution.max_drift_c (3c) above that wallet's entry (2026-12-01);
+  * 2026-12-01: config blocked_leagues (esports) skipped; generic (non-override) watch rows must pass form_gate.py;
+    every candidate carries source_wallet/source_name/source_segment/source_x_median/source_entry; stake = config
+    default_prop_stake_usd ($10) unless --stake or a prop_overrides stake_usd.
 Prices: 40-60c preferred (flag 'outside 40-60c' otherwise); entries outside 30-85c are skipped.
 Usage: python prop_scan.py [--stake 10] [--leagues nfl,nba,...]   -> v4_cache/prop_candidates.json"""
 import os,sys,re,json,math,time,collections,datetime as dt,unicodedata
@@ -78,6 +82,19 @@ def main():
     from polymarket_us import PolymarketUS
     R=json.load(open("v4_cache/prop_rankings.json"))
     import overrides; overrides.apply_props(R)   # config/manual_overrides.json prop_overrides (refresh-proof)
+    import form_gate as FG
+    global STAKE
+    CFG=overrides.load_cfg(); BLOCK=overrides.blocked(CFG); EXE=overrides.execution(CFG)
+    if "--stake" not in sys.argv and CFG.get("default_prop_stake_usd"): STAKE=float(CFG["default_prop_stake_usd"])
+    MAXDRIFT=float(EXE["max_drift_c"])/100; UNDER=float(EXE["rest_under_ask_c"])/100
+    FS=FG.settings(CFG); PF=FG.prop_form(CFG) if FS.get("enabled",True) else {}; gated=set()
+    def form_ok(r):
+        """2026-12-01: generic (non-override) watch prop rows must pass the own-form gate (config generic_watch_form)."""
+        if not FS.get("enabled",True) or not overrides.is_generic_watch(r): return True
+        ok=FG.passes(PF.get((r["wallet"],r["league"],r["prop_type"])),FS)
+        if not ok: gated.add((r["name"],r["league"],r["prop_type"]))
+        return ok
+    print(f"blocked leagues {sorted(BLOCK)}; prop stake ${STAKE:.2f}; rest at min(wallet entry, ask-{UNDER*100:.0f}c), skip if ask > wallet entry +{MAXDRIFT*100:.0f}c",flush=True)
     seg={(r["wallet"],r["league"],r["prop_type"]):r for r in R["rows"]}
     wallets=sorted({r["wallet"] for r in R["rows"] if r["status"] in ("keep","watch")})
     def tier(w,lg,pt):
@@ -109,11 +126,13 @@ def main():
             if " vs" in t.split(":")[0] or "-total-" in sl or "-spread-" in sl: continue   # game lines, not player props
             lg=m.group(1)
             if LEAGUES and lg not in LEAGUES: continue
+            if lg.lower() in BLOCK: continue   # esports etc. (config blocked_leagues)
             pt=_pt(t); r=tier(w,lg,pt)
             stake=(p.get("avg_price") or 0)*(p.get("current_size") or 0)
             holders[p.get("token_id")].append(dict(w=w,name=R["wallets"].get(w,{}).get("name",w[:10]),stake=round(stake),status=(r or {}).get("status","untracked")))
             mine[(w,p.get("condition_id"))].add(p.get("token_id"))
             if not r or r["status"] not in ("keep","watch") or not (0.02<(p.get("current_price") or 0)<0.98): continue
+            if not form_ok(r): continue
             med=r.get("median_stake") or 0
             if stake<max(MIN_POS,0.5*med): continue
             if r.get("min_x") and (stake/med if med else 0)<r["min_x"]: continue   # manual size gate (config prop_overrides min_x)
@@ -123,11 +142,17 @@ def main():
         p=Hs[0]["p"]; m=Hs[0]["m"]; lg,pt=Hs[0]["lg"],Hs[0]["pt"]
         sz=sum(h["p"].get("current_size") or 0 for h in Hs); entry=sum(h["stake"] for h in Hs)/sz if sz else None
         best=max(Hs,key=lambda h:(h["r"]["status"]=="keep",h["r"]["score"]))
+        ae=best["p"].get("avg_price"); we=None if ae is None else round(float(ae),4)
+        stake=float(best["r"].get("stake_usd") or STAKE)   # per-rule stake (config prop_overrides stake_usd) else default
         row=dict(title=p.get("title"),outcome=p.get("outcome"),global_slug=p.get("slug"),league=lg,prop_type=pt,entry=round(entry or 0,4),
             current_price=p.get("current_price"),tier=best["r"]["status"],score=best["r"]["score"],
             holders=[dict(name=h["r"]["name"][:24],wallet=h["w"],segment=f'{h["lg"]}|prop:{h["r"]["prop_type"]}',status=h["r"]["status"],tier=h["r"]["status"],seg_n=h["r"]["n"],
                           seg_flat_roi=h["r"]["flat_roi"],dollar_roi=h["r"].get("dollar_roi"),stake=round(h["stake"]),x_median=None if h["x"] is None else round(h["x"],2),
-                          min_x=h["r"].get("min_x"),flag=h["r"].get("flag")) for h in Hs],warnings=[])
+                          min_x=h["r"].get("min_x"),flag=h["r"].get("flag")) for h in Hs],warnings=[],
+            source_wallet=best["w"],source_name=best["r"].get("name"),source_segment=f'{lg}|prop:{best["r"]["prop_type"]}',source_tier=best["r"]["status"],
+            source_manual=best["r"].get("manual"),source_x_median=None if best["x"] is None else round(best["x"],2),source_stake=round(best["stake"]),
+            source_entry=we,stake=stake)
+        if we is None: row["skip"]="source wallet entry unknown"; out.append(row); continue
         row["token"]=tok; row["opp_token"]=p.get("opposite_token_id") or p.get("opposite_asset")
         two=[h["r"]["name"] for h in Hs if len(mine[(h["w"],p.get("condition_id"))])>1]
         if two: row["warnings"].append("two-sided holder: "+", ".join(two))
@@ -163,13 +188,15 @@ def main():
         ask,bid=(bA,bB) if long else ((1-bB) if bB is not None else None,(1-bA) if bA is not None else None)
         row.update(us_market=um["slug"],us_question=um.get("question"),us_intent=intent,us_side=("YES" if long else "NO"),us_ask=None if ask is None else round(ask,4),us_bid=None if bid is None else round(bid,4))
         if ask is None: row["skip"]="no US ask"; out.append(row); continue
-        rest=round(math.floor(min(entry,ask-tick)/tick+1e-9)*tick,4)
+        row["drift_c"]=round((ask-we)*100,2)
+        if ask-we>MAXDRIFT+1e-9: row["skip"]=f'drift: ask {ask:.3f} is {(ask-we)*100:.1f}c above {best["r"]["name"][:20]}\'s entry {we:.3f} (max {MAXDRIFT*100:.0f}c)'; out.append(row); continue
+        rest=round(math.floor(min(we,ask-max(UNDER,tick))/tick+1e-9)*tick,4)   # 2026-12-01: min(source wallet's entry, ask-1c)
         if rest<=0.01: row["skip"]="no valid resting price"; out.append(row); continue
         gst=um.get("gameStartTime") or E.get("gameStartTime") or E.get("startDate")
         try: g=dt.datetime.fromisoformat(gst.replace("Z","+00:00"))
         except Exception: g=None
         if g and g<=dt.datetime.now(dt.timezone.utc): row["skip"]="game already started"; out.append(row); continue
-        qty=max(1,int(STAKE/rest))
+        qty=max(1,int(stake/rest))
         row.update(rest_price=rest,qty=qty,cost=round(qty*rest,2),ask_vs_entry=round(ask-entry,4),
             taker_fee_if_crossed=round(0.095*qty*ask*(1-ask),2),start_pt=g.astimezone(PT).strftime("%a %b %d %I:%M %p PT") if g else None,
             good_till=(g-dt.timedelta(minutes=GTD_LEAD_MIN)).strftime("%Y-%m-%dT%H:%M:%SZ") if g else None,
@@ -219,10 +246,12 @@ def main():
                    conflict_rule="edge_split_2026-11-21",n_flipped=len(prop_flipped),n_conflict_skipped=len(prop_skipped),picks=out),
               open("v4_cache/prop_candidates.json","w"),indent=1,default=str)
     ok=[r for r in out if "skip" not in r]
+    if gated: print(f"generic watch prop segments gated out by form ({len(gated)}): "+", ".join(f"{n} {l}|{t}" for n,l,t in sorted(gated)))
     print(f"{len(wallets)} prop wallets scanned | {len(ok)} US-mappable prop picks ({len(out)} candidates, {len(prop_skipped)} conflict-skipped, {len(prop_flipped)} flipped) -> v4_cache/prop_candidates.json")
     for r in ok:
         print(f'== [{r["tier"]}] score {r["score"]*100:+.1f}% | {r["title"]} -> {r["outcome"]} | {r["start_pt"]}')
         print(f'   US {r["us_market"]} ({r["us_side"]}): ask {r["us_ask"]} bid {r["us_bid"]} | their entry {r["entry"]:.3f} | REST {r["qty"]} @ {r["rest_price"]:.3f} = ${r["cost"]:.2f}')
+        print(f'   SOURCE: {r.get("source_name")} {r.get("source_wallet")} | {r.get("source_segment")} [{r.get("source_tier")}] | {r.get("source_x_median")}x usual | their entry {r.get("source_entry")} | drift {r.get("drift_c")}c | stake ${r.get("stake")}')
         for h in r["holders"]:
             droi=h.get("dollar_roi"); droi_s="n/a" if droi is None else f"{droi*100:+.1f}%"
             print(f'   - {h["name"]} [{h["status"]}] {h["segment"]} n={h["seg_n"]} flat {h["seg_flat_roi"]*100:+.1f}% $ROI {droi_s} | ${h["stake"]:,} ({h["x_median"]}x median)'

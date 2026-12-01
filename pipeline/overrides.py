@@ -9,6 +9,8 @@ include/exclude or size gate.
                         'total' segment sets allow_total so copy_pipeline_v4 scans that totals segment (totals are skipped otherwise).
   * 'prop_overrides' -> player props (wallet, league, prop_type): force_status keep/watch/drop, optional min_x / median_stake / flag
                         (an ALL-level min_x also gates the wallet's specific prop rows in that league unless pinned separately)
+  * optional stake_usd on any override / prop override / special rule -> per-rule stake instead of default_stake_usd (2026-12-01)
+  * 'blocked_leagues' -> league keys never copied (esports, 2026-12-01); see blocked()
   * 'special_rules'  -> replaces any special_rules embedded in rankings.json (config is the source of truth)
 """
 import json,os
@@ -38,6 +40,8 @@ def apply_game(T,verbose=True):
         if o.get("median_stake"): r["median_stake"]=float(o["median_stake"])
         if o.get("flag"): r["flag"]=o["flag"]
         else: r.pop("flag",None)
+        if o.get("stake_usd"): r["stake_usd"]=float(o["stake_usd"])
+        else: r.pop("stake_usd",None)
         if o["bet_type"]=="total" and o["force_status"] in ("keep","watch"): r["allow_total"]=True
         else: r.pop("allow_total",None)
         n+=1
@@ -46,6 +50,8 @@ def apply_game(T,verbose=True):
     if verbose: print(f"manual overrides applied at scan time: {n} game segments, {len(T['special_rules'])} special rules",flush=True)
     return T
 def _size_fields(r,o):
+    if o.get("stake_usd"): r["stake_usd"]=float(o["stake_usd"])
+    else: r.pop("stake_usd",None)
     if o.get("min_x") is not None: r["min_x"]=float(o["min_x"])
     else: r.pop("min_x",None)
     if o.get("median_stake"): r["median_stake"]=float(o["median_stake"])
@@ -83,3 +89,12 @@ def apply_props(R,verbose=True):
             if k[0]==o["wallet"].lower() and k[1]==o["league"] and k[2]!="ALL" and k not in pinned: _size_fields(r,o)
     if verbose: print(f"manual prop overrides applied at scan time: {n}",flush=True)
     return R
+
+def blocked(cfg=None):
+    """League keys that are never copied (config 'blocked_leagues'; esports since 2026-12-01)."""
+    return {x.lower() for x in (cfg or load_cfg()).get("blocked_leagues",[])}
+def execution(cfg=None):
+    e=dict(max_drift_c=3,rest_under_ask_c=1); e.update((cfg or load_cfg()).get("execution") or {}); return e
+def is_generic_watch(r):
+    """Auto-ranked watch row (not forced by a manual override) -> subject to form_gate."""
+    return r.get("status")=="watch" and not r.get("manual")

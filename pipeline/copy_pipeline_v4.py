@@ -21,6 +21,11 @@ What v4 adds on top of v3 (see sizing_report.md):
     compare both sides on segment $ROI and size vs usual. Both favor the candidate -> keep; both favor the
     opposite -> flip if that side otherwise meets the rules, else drop; disagreement -> SPLIT skip. Decisions
     and both-sides stats are printed; skipped and flipped items are listed in a separate section.
+  * 2026-12-01 review (user-approved): config blocked_leagues (esports) never scanned; default stake from config
+    default_stake_usd ($15) with per-rule stake_usd (HomeRunHazard $7.50); generic (non-override) watch segments must pass
+    form_gate.py (own last-21d settled 40-60c bets: n>=20, win>=52.5%, ROI>0; config generic_watch_form); every candidate
+    carries source_wallet/source_name/source_segment/source_x_median/source_entry (the copied wallet's own entry);
+    rest at min(source wallet's entry, ask-1c) and skip when the ask is > max_drift_c (3c) above that entry.
   * Execution: resting (maker, fee-free) limit at or below the trader's average entry and strictly below the US ask,
     rounded down to the market tick, post-only (participateDontInitiate), GOOD_TILL_DATE expiring 5 min before kickoff.
     Taker (IOC at the ask, fee 0.095*C*p*(1-p)) only if unfilled near kickoff AND the user approves.
@@ -142,13 +147,27 @@ def main():
     import copy_pipeline as v2
     include_watch="--no-watch" not in sys.argv
     T=ranking_table("--refresh" in sys.argv)
+    import overrides as OV, form_gate as FG
+    global BASE,SMIN,SMAX
+    CFG=OV.load_cfg(); BLOCK=OV.blocked(CFG); EXE=OV.execution(CFG)
+    if CFG.get("default_stake_usd"):   # 2026-12-01: default stake from config (proven-sizer band scales with it)
+        k=float(CFG["default_stake_usd"])/BASE; BASE,SMIN,SMAX=BASE*k,SMIN*k,SMAX*k
+    MAXDRIFT=float(EXE["max_drift_c"])/100; UNDER=float(EXE["rest_under_ask_c"])/100
+    FS=FG.settings(CFG); GF=FG.game_form(CFG) if FS.get("enabled",True) else {}
+    form_gated=[]; blocked_n=0
     allowed={}
     for r in T["rows"]:
-        if r["status"]=="keep" or (include_watch and r["status"]=="watch"): allowed[(r["wallet"],f'{r["league"]}|{r["bet_type"]}')]=r
+        if r["league"].lower() in BLOCK: blocked_n+=1; continue   # esports etc. (config blocked_leagues)
+        if r["status"]=="keep" or (include_watch and r["status"]=="watch"):
+            sg=f'{r["league"]}|{r["bet_type"]}'
+            if FS.get("enabled",True) and OV.is_generic_watch(r):
+                f=GF.get((r["wallet"],sg))
+                if not FG.passes(f,FS): form_gated.append((r.get("name") or r["wallet"][:10],sg,f)); continue
+            allowed[(r["wallet"],sg)]=r
     # v3 specialists (if its run has finished) contribute their segments as keep, unless our score says <=0
     for w,sp in load("v3_cache/specialists_v3.json",{}).items():
         for sg in sp.get("segments",[]):
-            if (w,sg) in allowed: continue
+            if (w,sg) in allowed or sg.split("|")[0].lower() in BLOCK: continue
             known=[r for r in T["rows"] if r["wallet"]==w and f'{r["league"]}|{r["bet_type"]}'==sg]
             if known and known[0]["shrunk_score"]<=0: continue
             allowed[(w,sg)]=dict(wallet=w,name=sp.get("name",w[:10]),league=sg.split("|")[0],bet_type=sg.split("|")[1],shrunk_score=known[0]["shrunk_score"] if known else None,
@@ -158,6 +177,7 @@ def main():
     SPECIAL={}
     for o in T.get("special_rules",[]):   # set from config/manual_overrides.json by overrides.apply_game
         w=o["wallet"].lower(); sg=f'{o["league"]}|{o["bet_type"]}'
+        if o["league"].lower() in BLOCK: continue
         if (w,sg) in allowed: allowed[(w,sg)]=dict(allowed[(w,sg)],special_rule=o)
         if (w,sg) in allowed and o.get("min_x") is None and o.get("usual_size_usd") is None: continue   # rule only adjusts an allowed segment (e.g. price floor)
         r=next((r for r in T["rows"] if r["wallet"]==w and f'{r["league"]}|{r["bet_type"]}'==sg),{})
@@ -166,6 +186,8 @@ def main():
     wallets={w for w,_ in allowed}|{w for w,_ in SPECIAL}
     holders_by_tok=collections.defaultdict(list); special_pos=collections.defaultdict(list)
     print(f"{len(allowed)} allowed segments from {len(wallets)} wallets ({sum(a['status']=='keep' for a in allowed.values())} keep)",flush=True)
+    print(f"blocked leagues {sorted(BLOCK)}: {blocked_n} ranking segments excluded; default stake ${BASE:.2f}; rest at min(wallet entry, ask-{UNDER*100:.0f}c), skip if ask > wallet entry +{MAXDRIFT*100:.0f}c",flush=True)
+    print(f"generic watch form gate (last {FS['window_days']}d, {FS['price_lo']:.2f}-{FS['price_hi']:.2f}, n>={FS['min_n']}, win>={FS['min_win']:.1%}, ROI>{FS['min_roi']:+.1%}): {len(form_gated)} generic watch segments gated out",flush=True)
     c=PolymarketUS(key_id=os.environ["POLYMARKET_KEY_ID"],secret_key=os.environ["POLYMARKET_SECRET_KEY"])
     bp=float(c.account.balances()["balances"][0]["buyingPower"]); cap=round(CAP_FRAC*bp,2)
     votes=collections.defaultdict(list); held=set()
@@ -182,6 +204,7 @@ def main():
             E=v3.event(es,refresh=True); M=(E or {}).get("markets",{}).get(p["condition_id"]) or {}
             typ=v3.mtype(p.get("slug") or "",M.get("type")); stake=(p.get("avg_price") or 0)*(p.get("current_size") or 0)
             if stake<MIN_POS: continue
+            if es.split("-")[0].lower() in BLOCK: continue
             held.add(p.get("token_id")); sg=f'{es.split("-")[0]}|{typ}'; a=allowed.get((w,sg))
             holders_by_tok[p.get("token_id")].append(dict(w=w,seg=sg,stake=round(stake),tier=(a or {}).get("status") or ("special" if (w,sg) in SPECIAL else "off-segment")))
             if (w,sg) in SPECIAL:
@@ -210,8 +233,21 @@ def main():
         if not votes[tok]: del votes[tok]
     WNAME={r["wallet"]:r["name"] for r in T["rows"] if r.get("name")}; WNAME.update({w:a["name"] for (w,_),a in list(allowed.items())+list(SPECIAL.items()) if a.get("name")})
     M=v2.Mapper(c); cands=[]
+    def source_fields(h):
+        """Who we are copying (2026-12-01): every candidate carries its source wallet, segment, size multiple and that wallet's own entry."""
+        ae=h["p"].get("avg_price")
+        return dict(source_wallet=h["w"],source_name=h["a"].get("name"),source_segment=h["seg"],source_tier=h["a"].get("status"),
+                    source_manual=h["a"].get("manual"),source_x_median=round(h.get("x") or 0,2),source_stake=round(h["stake"]),
+                    source_entry=None if ae is None else round(float(ae),4))
+    def rankkey(h): return ((h["a"]["status"]=="keep"),h["a"]["status"]=="special",h["a"]["shrunk_score"] if h["a"]["shrunk_score"] is not None else -1)
     def candidate_from_votes(tok,H):
         """Build one candidate row from votes on tok. May set row['skip']. Never places orders."""
+        row=_candidate_from_votes(tok,H)
+        if not row.get("source_wallet"):
+            q=[h for h in H if h.get("x",0)>=MIN_X]
+            row.update(source_fields(max(q,key=rankkey) if q else max(H,key=lambda h:h.get("x",0))))
+        return row
+    def _candidate_from_votes(tok,H):
         p=H[0]["p"]
         opp_tok=p.get("opposite_token_id")
         opp=[dict(h,name=WNAME.get(h["w"],h["w"][:10])) for h in holders_by_tok.get(opp_tok,[])]
@@ -241,17 +277,22 @@ def main():
                         holders=holders,conflict_warning=conflict,gst=gst,tier=best["a"]["status"],score=best["a"]["shrunk_score"],
                         start_pt=dt.datetime.fromtimestamp(gst,v3.PT).strftime("%a %b %d %I:%M %p PT"),
                         skip=f"best holder only {best['x']:.2f}x usual (need >={MIN_X}x)")
-        best=max(qual,key=lambda h:((h["a"]["status"]=="keep"),h["a"]["status"]=="special",h["a"]["shrunk_score"] if h["a"]["shrunk_score"] is not None else -1))
+        best=max(qual,key=rankkey)
         a=best["a"]; proven=proven_sizer(a.get("sizing")); stake=stake_for(best["x"],proven)
         reason=(f'{a["name"][:20]} {best["x"]:.1f}x usual size, proven sizer -> ${stake:.2f}' if proven else
                 f'{a["name"][:20]} {best["x"]:.1f}x usual size, sizing not proven -> flat ${stake:.2f}')
+        rs=(a.get("special_rule") or {}).get("stake_usd") or a.get("stake_usd")   # per-rule stake (config stake_usd), e.g. HomeRunHazard $7.50
+        if rs: stake=round(float(rs),2); reason=f'{a["name"][:20]} {best["x"]:.1f}x usual size, per-rule stake -> ${stake:.2f}'
+        src=source_fields(best)
         row=dict(title=p["title"],outcome=p["outcome"],event=p["event_slug"],entry=round(entry,4),tier=a["status"],score=a["shrunk_score"],
             conflict_warning=conflict,special_rule=(a.get("special_rule") or {}).get("name"),
             wallets=len({h["w"] for h in H}),stake=stake,stake_reason=reason,gst=gst,token=tok,opp_token=opp_tok,
-            holders=holders,start_pt=dt.datetime.fromtimestamp(gst,v3.PT).strftime("%a %b %d %I:%M %p PT"))
+            holders=holders,start_pt=dt.datetime.fromtimestamp(gst,v3.PT).strftime("%a %b %d %I:%M %p PT"),**src)
+        if src["source_entry"] is None: row["skip"]="source wallet entry unknown"; return row
         p_us=us_alias(M,p); mp,why=M.map(p_us)
         if not mp: row["skip"]=f"not on US: {why}"; return row
         m,intent,label,_=mp; row.update(us_market=m,us_intent=intent,us_label=label)
+        if any(x in BLOCK for x in str(m).lower().split("-")[1:2]): row["skip"]=f"blocked league ({m})"; return row
         try:
             ev=M.ev(p_us["event_slug"]) or {}
             tick=next((float(x.get("orderPriceMinTickSize") or 0.001) for x in ev.get("markets",[]) if x.get("slug")==m),0.001) if ev else 0.001
@@ -259,7 +300,9 @@ def main():
             ask,bid=(bA,bB) if intent.endswith("LONG") else ((1-bB) if bB is not None else None,(1-bA) if bA is not None else None)
         except Exception as x: row["skip"]=f"no US quote ({type(x).__name__})"; return row
         if ask is None: row["skip"]="no US ask"; return row
-        rest=floor_tick(min(entry,ask-tick),tick); rest=round(rest,4)
+        we=src["source_entry"]; row.update(us_ask=round(ask,4),drift_c=round((ask-we)*100,2))
+        if ask-we>MAXDRIFT+1e-9: row["skip"]=f"drift: ask {ask:.3f} is {(ask-we)*100:.1f}c above {a['name'][:20]}'s entry {we:.3f} (max {MAXDRIFT*100:.0f}c)"; return row
+        rest=floor_tick(min(we,ask-max(UNDER,tick)),tick); rest=round(rest,4)   # 2026-12-01: rest at min(source wallet's entry, ask-1c)
         if rest<=0.01: row["skip"]="no valid resting price"; return row
         qty=max(1,int(stake/rest)); px=rest if intent.endswith("LONG") else round(1-rest,4)
         row.update(us_ask=round(ask,4),us_bid=None if bid is None else round(bid,4),tick=tick,rest_price=rest,qty=qty,cost=round(qty*rest,2),
@@ -374,6 +417,7 @@ def main():
         print(f'== [{r["tier"]}{"" if r["within_cap"] else ", OVER CAP"}] score {(r["score"] or 0)*100:+.2f}% | {r["title"]} -> {r["outcome"]} | {r["start_pt"]}')
         print(f'   US {r["us_market"]} ({r["us_label"]}): ask {r["us_ask"]:.4f} bid {r["us_bid"]} | trader entry {r["entry"]:.4f} | REST {r["qty"]} @ {r["rest_price"]:.4f} = ${r["cost"]:.2f} ({r["fill_note"]})')
         print(f'   stake: {r["stake_reason"]}')
+        print(f'   SOURCE: {r.get("source_name")} {r.get("source_wallet")} | {r.get("source_segment")} [{r.get("source_tier")}] | {r.get("source_x_median")}x usual | their entry {r.get("source_entry")} | drift {r.get("drift_c")}c')
         if r.get("special_rule"): print(f'   special rule: {r["special_rule"]} (ranking tier {r.get("tier")})')
         if r.get("conflict_line"): print(f'   !! CONFLICT [{r.get("conflict_decision")}]: {r["conflict_line"]}')
         elif r.get("conflict_warning"): print(f'   !! CONFLICT (info, drop/off-segment only): {r["conflict_warning"]}')
